@@ -1,0 +1,20 @@
+[project]
+name = "starport"
+version = "0.1.0"
+description = "Instance-based mod launcher for Starbound and OpenStarbound"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["PySide6>=6.6"]
+
+[project.gui-scripts]
+starport = "starport.gui:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["starport"]
+
+[tool.setuptools.package-data]
+starport = ["*.png"]
