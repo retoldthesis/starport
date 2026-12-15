@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Starport
+GenericName=Starbound Mod Launcher
+Comment=Instances and modpacks for Starbound and OpenStarbound
+Exec=starport %U
+Icon=starport
+Terminal=false
+Categories=Game;
+MimeType=x-scheme-handler/nxm;
+StartupWMClass=starport

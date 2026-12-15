@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source tarball
+        run: |
+          VER=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          mkdir dist
+          git archive --format=tar.gz --prefix=starport-$VER/ -o dist/starport-$VER.tar.gz HEAD
+      - uses: actions/upload-artifact@v4
+        with: { name: source, path: dist/* }
+
+  deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./packaging/deb/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: dist/*.deb }
+
+  rpm:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - run: dnf install -y rpm-build tar gzip git
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          VER=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          mkdir -p ~/rpmbuild/SOURCES
+          git archive --format=tar.gz --prefix=starport-$VER/ -o ~/rpmbuild/SOURCES/starport-$VER.tar.gz HEAD
+          rpmbuild -bb packaging/rpm/starport.spec
+          mkdir dist && cp ~/rpmbuild/RPMS/noarch/*.rpm dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: rpm, path: dist/*.rpm }
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm git python pyside6
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$PWD"
+          VER=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          git archive --format=tar.gz --prefix=starport-$VER/ -o packaging/arch/starport-$VER.tar.gz HEAD
+          useradd -m builder && chown -R builder .
+          su builder -c "cd packaging/arch && makepkg --nodeps --noconfirm"
+          mkdir dist && cp packaging/arch/*.pkg.tar.zst dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: arch, path: dist/* }
+
+  flatpak:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.9
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: starport.flatpak
+          manifest-path: packaging/flatpak/io.github.retoldthesis.Starport.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        with: { name: flatpak, path: starport.flatpak }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install . pyinstaller pillow
+      - run: pyinstaller --noconfirm --onefile --windowed --name Starport --icon starport/icon_round.png --add-data "starport/icon.png;starport" --add-data "starport/icon_round.png;starport" packaging/entry.py
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/Starport.exe }
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install . pyinstaller pillow
+      - run: |
+          pyinstaller --noconfirm --windowed --name Starport --icon starport/icon_round.png --add-data "starport/icon.png:starport" --add-data "starport/icon_round.png:starport" packaging/entry.py
+          hdiutil create -volname Starport -srcfolder dist/Starport.app -ov -format UDZO dist/Starport.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/Starport.dmg }
+
+  release:
+    needs: [source, deb, rpm, arch, flatpak, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp packaging/linux/install.sh out/starport-install.sh
+          gh release create "$GITHUB_REF_NAME" out/* --title "Starport ${GITHUB_REF_NAME#v}" --generate-notes

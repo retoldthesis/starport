@@ -1,0 +1,22 @@
+# Maintainer: retoldthesis
+pkgname=starport
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Instance-based mod launcher for Starbound and OpenStarbound"
+arch=('any')
+url="https://github.com/retoldthesis/starport"
+license=('MIT')
+depends=('python>=3.10' 'pyside6')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "$srcdir/$pkgname-$pkgver"
+    install -d "$pkgdir/usr/lib/starport"
+    cp -r starport "$pkgdir/usr/lib/starport/"
+    find "$pkgdir/usr/lib/starport" -name __pycache__ -prune -exec rm -rf {} +
+    install -Dm755 packaging/starport-launcher.sh "$pkgdir/usr/bin/starport"
+    install -Dm644 packaging/starport.desktop "$pkgdir/usr/share/applications/starport.desktop"
+    install -Dm644 packaging/starport.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/starport.png"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
